@@ -55,13 +55,38 @@ For the "why each technology" overview, see `../boxoffice-overview.md`.
 
 ## 3. Domain model
 
-_To do._
+Rule of thumb: **the hall** describes what physically exists (always there, show or not); **the show** describes what is sold for one event.
 
-Notes from earlier discussion:
-- A show takes place in one hall.
-- Seats belong to the hall, but whether a seat is free depends on the show.
-- A show can have several performers, and a performer plays many shows (many-to-many).
-- A hall may be split into zones: seated (numbered seats) or standing (capacity).
+### The building (hall side)
+- **Hall:** a venue. Name, address. Has one or more zones.
+- **Zone:** a part of a hall. Name (e.g. "Pit", "Balcony left"), type (**seated** or **standing**), capacity.
+  For a seated zone, the capacity is the number of its seats.
+- **Seat:** one numbered seat in a seated zone (e.g. "A12"). Standing zones have no seats.
+
+### The event (show side)
+- **Show:** one event. Name, start time (one timestamp), the hall it takes place in.
+- **Performer:** an artist or group (name, type of performance…).
+- **ShowPerformer:** links shows and performers (many-to-many).
+- **ZonePrice:** the price of one zone for one show (show + zone + price).
+  Like ShowPerformer, it holds a fact that belongs to the *combination* of two things.
+
+### The sale
+- **Reservation:** the "basket". One per purchase attempt. Contains the show, the status, when it expires (`expires_at`), and the email (empty until payment).
+  The API gives its id to the client, and the client uses it to pay or cancel.
+- **Ticket:** one place in a reservation. Columns include the show, `zone_id` (always set), `seat_id` (set for seated, empty for standing) and `reservation_id`. Up to N tickets per reservation.
+  - Ticket rows are created **only when someone reserves** (seated and standing alike). No row = the place is free.
+  - **Seated:** free seats = seats of the zone with no ticket for this show (anti-join). A unique constraint on (show, seat) makes the database reject a second ticket for the same seat.
+  - **Standing:** free places = zone capacity − number of tickets in that zone for this show.
+  - Consistency rule: if `seat_id` is set, that seat must belong to `zone_id`.
+
+### Relationships
+- Hall 1 → many Zone; Zone (seated) 1 → many Seat
+- Show many → 1 Hall; Show many ↔ many Performer (via ShowPerformer)
+- Show many ↔ many Zone (via ZonePrice)
+- Reservation many → 1 Show; Reservation 1 → many Ticket
+
+### Open questions
+- What happens to the ticket rows when a hold expires or is cancelled? If they stay, the unique constraint keeps the seat blocked, so they probably need to be deleted. To decide with the lifecycle (section 4).
 
 ---
 
@@ -78,6 +103,7 @@ _To do._
 Known so far:
 - Seated: two customers must not get the same seat for the same show.
 - Standing: we must not sell more places than the zone's capacity.
+- Reservation ids act as a secret (whoever has one can pay or cancel): they must not be guessable (e.g. use UUIDs, not 1, 2, 3…).
 
 ---
 
@@ -104,4 +130,8 @@ _To do._
 | An expired or cancelled hold releases its seats immediately | Seats must not stay blocked by someone who won't pay |
 | The customer gives an email address when paying | No accounts yet, and the confirmation email needs an address |
 | A failed payment does not release places; only expiry or cancellation does | The user can retry payment while the hold is active, which keeps the lifecycle simple |
+| Capacity belongs to the Zone (hall), not to the show | It's a physical property of the building |
+| Prices are stored per show and per zone (ZonePrice), with a foreign key to Zone | The organizer sets prices per event; a foreign key prevents prices pointing to zones that don't exist |
+| A Reservation has one row per Ticket, not a list inside the reservation | Databases store one value per column; separate rows can be queried, counted and constrained |
+| Ticket rows are created only on reservation, for seated and standing zones (replaces an earlier idea: pre-created inventory rows for seated zones) | Reserving is the same operation (insert) for both zone types; a unique constraint on (show, seat) prevents double-booking; no rows to generate when a show is created. Cost: "which seats are free?" needs an anti-join, which is fine if written efficiently |
 | Reservations are all-or-nothing (seated and standing) | Customers buying several places usually want all of them (e.g. sitting together), as on big ticket sites; it also fits a single database transaction |
