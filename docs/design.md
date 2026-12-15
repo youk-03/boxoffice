@@ -86,13 +86,36 @@ Rule of thumb: **the hall** describes what physically exists (always there, show
 - Reservation many → 1 Show; Reservation 1 → many Ticket
 
 ### Open questions
-- What happens to the ticket rows when a hold expires or is cancelled? If they stay, the unique constraint keeps the seat blocked, so they probably need to be deleted. To decide with the lifecycle (section 4).
+_None for now._
 
 ---
 
 ## 4. Reservation lifecycle
 
-_To do._
+A reservation has **4 states**: one waiting state and three final states.
+
+```
+                 payment succeeds
+            ┌──────────────────────▶ confirmed  (final)
+            │
+reserve ──▶ held ── 5 minutes pass ──▶ expired    (final)
+            │
+            └──── user cancels ──────▶ cancelled  (final)
+```
+
+| State | How it is reached | Final? | Ticket rows |
+|---|---|---|---|
+| **held** | The user reserves places (all-or-nothing) | No | Exist, so the places are taken |
+| **confirmed** | The payment system reports success while the hold is active | Yes | Kept: they are the sold tickets |
+| **expired** | `expires_at` has passed without a successful payment | Yes | Deleted, so the places are free again |
+| **cancelled** | The user cancels while the hold is active | Yes | Deleted, so the places are free again |
+
+- A **failed payment is not a state**: the reservation stays `held` and the user can retry until it expires.
+- Final states never change. To try again, the user creates a **new** reservation.
+- The reservation row itself is always kept, so we have a history of what happened.
+
+### Open questions
+- **Who makes a hold expire?** Time alone does nothing: some code must notice that `expires_at` has passed. See section 5.
 
 ---
 
@@ -134,4 +157,5 @@ _To do._
 | Prices are stored per show and per zone (ZonePrice), with a foreign key to Zone | The organizer sets prices per event; a foreign key prevents prices pointing to zones that don't exist |
 | A Reservation has one row per Ticket, not a list inside the reservation | Databases store one value per column; separate rows can be queried, counted and constrained |
 | Ticket rows are created only on reservation, for seated and standing zones (replaces an earlier idea: pre-created inventory rows for seated zones) | Reserving is the same operation (insert) for both zone types; a unique constraint on (show, seat) prevents double-booking; no rows to generate when a show is created. Cost: "which seats are free?" needs an anti-join, which is fine if written efficiently |
+| Expired and cancelled reservations delete their ticket rows but keep the reservation row | Deleting the tickets frees the places (the unique constraint would block them otherwise); keeping the reservation keeps a history |
 | Reservations are all-or-nothing (seated and standing) | Customers buying several places usually want all of them (e.g. sitting together), as on big ticket sites; it also fits a single database transaction |
