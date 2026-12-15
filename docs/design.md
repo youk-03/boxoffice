@@ -115,18 +115,33 @@ reserve ──▶ held ── 5 minutes pass ──▶ expired    (final)
 - The reservation row itself is always kept, so we have a history of what happened.
 
 ### Open questions
-- **Who makes a hold expire?** Time alone does nothing: some code must notice that `expires_at` has passed. See section 5.
+_None for now._ (Who makes a hold expire: see section 5, problem 5.)
 
 ---
 
 ## 5. Hard problems
 
-_To do._
+General rules that come up again and again:
+- **Check-then-act:** never check something and then act on it in two separate steps without protection; another request can slip in between.
+- **Idempotency:** anything that can be retried or delivered twice must have the same effect when done twice as when done once.
+- **Never trust the client:** the server enforces every rule (expiry, availability, prices).
+- **Every wait needs a timeout.**
+- **Money:** always ask "what if the money moved but our system thinks it didn't?"
 
-Known so far:
-- Seated: two customers must not get the same seat for the same show.
-- Standing: we must not sell more places than the zone's capacity.
-- Reservation ids act as a secret (whoever has one can pay or cancel): they must not be guessable (e.g. use UUIDs, not 1, 2, 3…).
+| # | Problem | Solution |
+|---|---|---|
+| 1 | **Double-booking a seat:** two customers reserve the same seat for the same show at the same moment | Unique constraint on Ticket (show, seat): the database rejects the second insert |
+| 2 | **Overselling a standing zone:** two customers both count 499/500 and both insert | In one transaction: lock the ZonePrice row for (show, zone) with `SELECT … FOR UPDATE`, count tickets, insert. Later optimization if needed: conditional counter update |
+| 3 | **All-or-nothing:** one place fails in a reservation of several | Everything (locks, counts, inserts for seated and standing) runs in one transaction; any failure → `ROLLBACK` |
+| 4 | **Guessable reservation ids:** whoever has an id can pay or cancel | Random ids (UUIDs) |
+| 5 | **Expiring holds:** time alone does nothing | Both: (a) a background job regularly expires old holds and deletes their tickets; (b) every query treats "held and `expires_at` < now" as expired. Reads only *ignore* expired holds; the reserve path and the job *delete* them. When the job is built: see roadmap (section 7) |
+| 6 | **Two state changes at once** (e.g. expiry and a late payment success) | State changes are conditional: "set status to X **only if** it is still held". The update that affects 0 rows lost and must handle it |
+| 7 | **Late payment:** charged, but the success arrives after expiry | Try to re-insert the tickets: if all places are still free → confirm, otherwise → automatic refund |
+| 8 | **Double "pay" click / retries** | The reservation id is an idempotency key: the payment system charges a reservation only once and answers repeats with the first result |
+| 9 | **Lost connection after paying** | The customer can ask for the reservation's status by id (see section 6) |
+| 10 | **Duplicate messages** (at-least-once delivery) | Every message handler is idempotent (e.g. confirming an already confirmed reservation does nothing). Details in step 5 |
+| 11 | **A service is down** | JetStream stores messages; the service catches up when it comes back. Sales continue |
+| 12 | **Money moved but our system disagrees** | Record "payment started" before calling the payment system; never ignore a payment result; later: a reconciliation job comparing payment records with our database |
 
 ---
 
@@ -158,4 +173,9 @@ _To do._
 | A Reservation has one row per Ticket, not a list inside the reservation | Databases store one value per column; separate rows can be queried, counted and constrained |
 | Ticket rows are created only on reservation, for seated and standing zones (replaces an earlier idea: pre-created inventory rows for seated zones) | Reserving is the same operation (insert) for both zone types; a unique constraint on (show, seat) prevents double-booking; no rows to generate when a show is created. Cost: "which seats are free?" needs an anti-join, which is fine if written efficiently |
 | Expired and cancelled reservations delete their ticket rows but keep the reservation row | Deleting the tickets frees the places (the unique constraint would block them otherwise); keeping the reservation keeps a history |
+| A payment success that arrives after the hold expired: confirm if all the places are still free, otherwise refund automatically | Never keep money without giving a ticket. Pausing the clock was rejected: if the payment never answers, the places could stay blocked forever |
+| Each payment request carries the reservation id as an idempotency key; the payment system charges a given reservation only once and answers repeats with the first result | Protects against double clicks and retries: doing it twice has the same effect as once |
+| Standing zones: lock the ZonePrice row for (show, zone) with `SELECT … FOR UPDATE`, then count tickets and insert, in one transaction | Closes the "check-then-act" gap; locks only what is fought over, so other zones and shows never wait; tickets stay the single source of truth. A conditional counter update is a possible later optimization if load tests show lock contention |
+| Holds expire both lazily (queries ignore expired holds; the reserve path deletes them) and through a background job | Lazy expiry keeps every read correct; the job cleans up abandoned holds that nobody looks at again and, later, can announce expiries to other services |
+| State changes are conditional ("only if still held") | Two actions on the same reservation at once (e.g. expiry and a late payment) must not both win |
 | Reservations are all-or-nothing (seated and standing) | Customers buying several places usually want all of them (e.g. sitting together), as on big ticket sites; it also fits a single database transaction |
