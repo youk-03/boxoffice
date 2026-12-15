@@ -147,13 +147,98 @@ General rules that come up again and again:
 
 ## 6. API
 
-_To do._
+Drafted by Claude from sections 2–5, reviewed by the user. Request and response bodies are designed in the step that builds each endpoint.
+
+### Endpoints
+
+| Method | Path | What it does | Step |
+|---|---|---|---|
+| `GET` | `/v1/shows` | List shows: `{"shows": [...]}` | 1 |
+| `GET` | `/v1/shows/{id}` | One show: performers, hall, zones with their prices | 2 |
+| `GET` | `/v1/shows/{id}/availability` | Per zone: free seats (seated) or places left (standing). Feeds the seat map | 2 |
+| `POST` | `/v1/reservations` | Reserve places for a show (all-or-nothing). Returns the reservation id, status `held` and `expires_at` | 2 |
+| `GET` | `/v1/reservations/{id}` | A reservation's status and tickets (lets a customer check after a lost connection) | 2 |
+| `POST` | `/v1/reservations/{id}/cancel` | Cancel a held reservation | 2 |
+| `POST` | `/v1/reservations/{id}/payment` | Pay a held reservation, with the customer's email. Idempotent: a repeat returns the first result | 5 |
+| `GET` | `/healthz` | "Is the api alive?" Used by Kubernetes to restart it if not | 3 |
+
+### Conventions
+- **JSON everywhere**, field names in `snake_case` (e.g. `expires_at`).
+- **Times** in RFC 3339, UTC (e.g. `"2026-12-20T20:00:00Z"`).
+- **Lists are wrapped** in an object (`{"shows": [...]}`), see the decision log.
+- **Errors** have one shape: `{"error": {"code": "seat_taken", "message": "Seat A12 is no longer available"}}`.
+- **Status codes:**
+  - `200 OK`: success; `201 Created`: a reservation was created
+  - `400 Bad Request`: malformed input (missing field, more than N places…)
+  - `404 Not Found`: unknown show or reservation
+  - `409 Conflict`: the request is valid but the current state forbids it (place taken, sold out, reservation no longer held)
+  - `500 Internal Server Error`: something broke on our side (e.g. database unreachable). The details go to the logs, never to the client
+
+### Why these choices
+- **Cancel is `POST …/cancel`, not `DELETE`:** the reservation is not deleted, it changes state (it stays in history as `cancelled`).
+- **Payment is a sub-resource of the reservation:** the reservation id in the path is also the idempotency key.
+- **Availability is a separate endpoint from the show:** show details rarely change, availability changes every second. Keeping them apart lets clients refresh only what changes.
 
 ---
 
 ## 7. Roadmap
 
-_To do._
+Drafted by Claude, reviewed by the user. A step is **done** only when everything in its "Done when" is true, including tests and failure cases. Then commit, and only then start the next step.
+
+### Step 1: Go + REST (fixed list)
+- **Build:** the api program, `GET /v1/shows` returning a hardcoded list in the wrapped format.
+- **Learn:** Go project layout, `net/http`, structs and JSON tags, tests with `net/http/httptest`.
+- **Done when:**
+  - `curl localhost:8080/v1/shows` returns the list, with the agreed JSON shape (snake_case, RFC 3339 times).
+  - Wrong method returns `405` with the error shape.
+  - Tests cover: success response (status, `Content-Type`, body), wrong method.
+
+### Step 2: Postgres + Docker (the core)
+- **Build:** the schema from section 3, seed data (halls, zones, seats, shows), and the step-2 endpoints from section 6. Postgres runs in Docker.
+- **Learn:** SQL schema design, constraints, transactions, `SELECT … FOR UPDATE`, anti-joins, `EXPLAIN`, Go's `database/sql`.
+- **Done when:**
+  - All step-2 endpoints work against a real database.
+  - Problems 1–6 of section 5 are handled: unique constraint, zone lock, all-or-nothing, UUIDs, lazy expiry + background job, conditional state changes.
+  - Error cases return the right codes: `400`, `404`, `409`, `500`.
+  - Tests cover each endpoint, each error case, and **concurrency**: many simultaneous reservations for the same seat (exactly one wins) and for the last standing places (never more than capacity).
+
+### Step 3: Kubernetes with kind
+- **Build:** a Dockerfile for the api, a kind cluster, plain Kubernetes manifests for the api and Postgres. `GET /healthz`.
+- **Learn:** images, pods, deployments, services, probes.
+- **Done when:** the api runs in the cluster with 2 copies, talks to Postgres, restarts by itself if killed, and the concurrency tests still pass against it.
+
+### Step 4: Helm + CloudNativePG
+- **Build:** a Helm chart for the api; Postgres installed with the CNPG operator (3 instances).
+- **Learn:** charts, values, operators, replicas, failover.
+- **Done when:** everything installs with Helm commands; killing the main Postgres instance triggers a failover and the api recovers.
+
+### Step 5: payment-sim + NATS
+- **Build:** the payment-sim service, NATS JetStream, `POST /v1/reservations/{id}/payment`, the reserve → pay → confirm flow.
+- **Learn:** publishing and consuming events, at-least-once delivery, idempotency.
+- **Done when:** problems 7–12 of section 5 are handled (late payment, idempotency key, duplicate messages, service down, "payment started" record); tests cover duplicate messages and late payment.
+
+### Step 6: notifier + stats
+- **Build:** the notifier (confirmation email, simulated) and stats (tickets sold per show) services, both reacting to the same "confirmed" event.
+- **Learn:** several consumers of one event, eventual consistency.
+- **Done when:** one confirmation produces exactly one email and one stats update, even if the event is delivered twice.
+
+### Step 7: Production tooling
+- **Build:** Prometheus + Grafana metrics, GitHub Actions (tests on every push), later Argo CD.
+- **Done when:** every push runs all tests automatically; a dashboard shows requests, errors and reservations.
+
+### Bonus (after step 7, in any order)
+- Customer accounts and authentication; organizer role; virtual waiting room; reconciliation job; gRPC between services.
+
+### Time tracking
+| Step | Estimated | Actual |
+|---|---|---|
+| 1 | ~1 week | |
+| 2 | 3–4 weeks | |
+| 3 | 1–2 weeks | |
+| 4 | 2 weeks | |
+| 5 | 3–4 weeks | |
+| 6 | 1–2 weeks | |
+| 7 | 2–4 weeks | |
 
 ---
 
