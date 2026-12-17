@@ -27,9 +27,8 @@ For the "why each technology" overview, see `../boxoffice-overview.md`.
 - **Organizer role:** create shows, set the per-show maximum N. Until then, shows are pre-loaded in the database.
 - **Virtual waiting room (queue):** limits how many users can reserve at once when demand is high. Important, but built after the core flow works.
 
-### Open questions
-- **MVP:** what does the first working version include (seated only, standing only, or both)? Decide after the roadmap (section 7).
-- **Per-show N:** until organizers exist, where does N come from (fixed default, or stored per show)?
+### First working version (MVP)
+The end of step 2 (section 7): list shows, see details and free places, reserve (all-or-nothing, max N), check status, cancel, holds expire. Seated **and** standing zones. Everything in Postgres, protected against double-booking and overselling, and tested. No payment, emails, stats or Kubernetes yet.
 
 ---
 
@@ -64,7 +63,7 @@ Rule of thumb: **the hall** describes what physically exists (always there, show
 - **Seat:** one numbered seat in a seated zone (e.g. "A12"). Standing zones have no seats.
 
 ### The event (show side)
-- **Show:** one event. Name, start time (one timestamp), the hall it takes place in.
+- **Show:** one event. Name, start time (one timestamp), the hall it takes place in, and N: the maximum places per reservation (set in the seed data until organizers exist).
 - **Performer:** an artist or group (name, type of performance…).
 - **ShowPerformer:** links shows and performers (many-to-many).
 - **ZonePrice:** the price of one zone for one show (show + zone + price).
@@ -263,4 +262,7 @@ Drafted by Claude, reviewed by the user. A step is **done** only when everything
 | Standing zones: lock the ZonePrice row for (show, zone) with `SELECT … FOR UPDATE`, then count tickets and insert, in one transaction | Closes the "check-then-act" gap; locks only what is fought over, so other zones and shows never wait; tickets stay the single source of truth. A conditional counter update is a possible later optimization if load tests show lock contention |
 | Holds expire both lazily (queries ignore expired holds; the reserve path deletes them) and through a background job | Lazy expiry keeps every read correct; the job cleans up abandoned holds that nobody looks at again and, later, can announce expiries to other services |
 | State changes are conditional ("only if still held") | Two actions on the same reservation at once (e.g. expiry and a late payment) must not both win |
+| N (max places per reservation) is stored per show | Different shows can have different limits; organizers will edit it later |
+| The background expiry job is built in step 2 | It is small, fixes abandoned holds right away, and is a first exercise with goroutines |
+| The MVP is the end of step 2, with both seated and standing zones | Both are already designed; adding one later would mean reworking the reservation code |
 | Reservations are all-or-nothing (seated and standing) | Customers buying several places usually want all of them (e.g. sitting together), as on big ticket sites; it also fits a single database transaction |
