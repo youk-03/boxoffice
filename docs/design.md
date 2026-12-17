@@ -186,6 +186,8 @@ Drafted by Claude, reviewed by the user. A step is **done** only when everything
 
 ### Step 1: Go + REST (fixed list)
 - **Build:** the api program, `GET /v1/shows` returning a hardcoded list in the wrapped format.
+- **Layout:** `go.mod` (module `github.com/youk-03/boxoffice`), `cmd/api/main.go` (server and routing), `internal/shows/` (`show.go`, `handler.go`, `handler_test.go`). Standard library only, Go 1.22+ method routing (`"GET /v1/shows"`).
+- **Who writes what:** Claude writes `go.mod` and `main.go` with explanations; the user writes the `Show` struct, the hardcoded list, the handler and the tests, with examples from Claude.
 - **Learn:** Go project layout, `net/http`, structs and JSON tags, tests with `net/http/httptest`.
 - **Done when:**
   - `curl localhost:8080/v1/shows` returns the list, with the agreed JSON shape (snake_case, RFC 3339 times).
