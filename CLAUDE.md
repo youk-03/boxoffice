@@ -2,6 +2,7 @@
 
 Backend for a concert ticketing app: list shows, reserve seats (5-minute hold), simulated payment, confirmation email, stats.
 Full overview and learning path: @boxoffice-overview.md
+Design (scope, data model, hard problems, API, roadmap with "done when" per step): `docs/design.md`. Read it before starting or planning a step; follow its decisions.
 
 ## Stack
 - Go (services: api, payment-sim, notifier, stats)
