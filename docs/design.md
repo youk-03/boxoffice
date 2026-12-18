@@ -231,15 +231,17 @@ Drafted by Claude, reviewed by the user. A step is **done** only when everything
 - Customer accounts and authentication; organizer role; virtual waiting room; reconciliation job; gRPC between services.
 
 ### Time tracking
-| Step | Estimated | Actual |
-|---|---|---|
-| 1 | ~1 week | |
-| 2 | 3–4 weeks | |
-| 3 | 1–2 weeks | |
-| 4 | 2 weeks | |
-| 5 | 3–4 weeks | |
-| 6 | 1–2 weeks | |
-| 7 | 2–4 weeks | |
+Re-estimated after step 1, in hours of actual work. Step 1 had no new tools and a lot of help; steps that bring new technology (SQL and concurrency, Kubernetes, NATS) will be slower per line of code.
+
+| Step | First estimate | Re-estimate (after step 1) | Actual |
+|---|---|---|---|
+| 1 | ~1 week | | ~2 h |
+| 2 | 3–4 weeks | 20–30 h | |
+| 3 | 1–2 weeks | 6–10 h | |
+| 4 | 2 weeks | 8–12 h | |
+| 5 | 3–4 weeks | 20–30 h | |
+| 6 | 1–2 weeks | 6–10 h | |
+| 7 | 2–4 weeks | 10–15 h | |
 
 ---
 
