@@ -186,8 +186,8 @@ Drafted by Claude, reviewed by the user. A step is **done** only when everything
 
 ### Step 1: Go + REST (fixed list)
 - **Build:** the api program, `GET /v1/shows` returning a hardcoded list in the wrapped format.
-- **Layout:** `go.mod` (module `github.com/youk-03/boxoffice`), `cmd/api/main.go` (server and routing), `internal/shows/` (`show.go`, `handler.go`, `handler_test.go`). Standard library only, Go 1.22+ method routing (`"GET /v1/shows"`).
-- **Who writes what:** Claude writes `go.mod` and `main.go` with explanations; the user writes the `Show` struct, the hardcoded list, the handler and the tests, with examples from Claude.
+- **Layout:** `go.mod` (module `github.com/youk-03/boxoffice`), `cmd/api/main.go` (server setup), `internal/api/` organized by layer: `model/` (`show.go`), `usecase/` (`show_usecase.go`), `repository/` (`show_repository.go`, returns the hardcoded list until step 2) and `handler/` (`show_handler.go`, `error.go`, `show_handler_test.go`). The `handler` package registers the routes through `RegisterRoutes(mux)`, so its tests can go through the real routing. Standard library only, Go 1.22+ method routing (`"GET /v1/shows"`).
+- **Who writes what:** Claude writes `go.mod` and `main.go` with explanations; the user writes the `Show` struct, the use case, the repository and the handler, with examples from Claude. Claude also writes the JSON error code, the sample data and the tests; the user reviews them.
 - **Learn:** Go project layout, `net/http`, structs and JSON tags, tests with `net/http/httptest`.
 - **Done when:**
   - `curl localhost:8080/v1/shows` returns the list, with the agreed JSON shape (snake_case, RFC 3339 times).
@@ -268,3 +268,5 @@ Drafted by Claude, reviewed by the user. A step is **done** only when everything
 | The background expiry job is built in step 2 | It is small, fixes abandoned holds right away, and is a first exercise with goroutines |
 | The MVP is the end of step 2, with both seated and standing zones | Both are already designed; adding one later would mean reworking the reservation code |
 | Reservations are all-or-nothing (seated and standing) | Customers buying several places usually want all of them (e.g. sitting together), as on big ticket sites; it also fits a single database transaction |
+| Code is organized by layer (`model`, `handler`, `usecase`, `repository`) inside one folder per service (`internal/api/`), not by feature | Same architecture as an earlier project, so it is already familiar, and it separates HTTP, logic and SQL clearly. One folder per service keeps the four programs from mixing |
+| Clean architecture from step 1: handler → use case → interface ← repository, even with a hardcoded list | Practising clean architecture is a main goal of the project; moving to Postgres in step 2 then only needs a new repository and its wiring in `main.go` |

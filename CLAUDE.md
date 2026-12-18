@@ -11,6 +11,16 @@ Design (scope, data model, hard problems, API, roadmap with "done when" per step
 - NATS JetStream for events between services
 - Docker, kind, Helm for running locally
 
+## Architecture
+Clean architecture is a main goal of this project: follow it in every service, from the first version of each feature.
+- Layers, inside one folder per service (`internal/api/`, ...):
+  - `model/`: data types and domain errors. Imports no other layer.
+  - `usecase/`: business logic. Declares the small interfaces it needs (e.g. `ShowFinder`). Never imports `handler`, `repository`, `net/http` or `database/sql`.
+  - `repository/`: data access. Satisfies the use case interfaces and returns domain errors (e.g. `model.ErrShowNotFound`).
+  - `handler/`: HTTP only. Decodes the request, calls a use case, turns the result or error into a response. Never calls a repository.
+- `cmd/<service>/main.go` is the only place that connects the layers: repository → use case → handler.
+- If a shortcut would break these rules, say so before writing it.
+
 ## How we work
 - Follow the learning path in the overview: one step at a time, finish a step before starting the next.
 - Keep changes small, one concern per commit.
@@ -18,3 +28,6 @@ Design (scope, data model, hard problems, API, roadmap with "done when" per step
 
 ## Commands
 <!-- add build/test/run commands here as they appear -->
+- Run the api: `go run ./cmd/api` (listens on `:8080`)
+- Run all tests: `go test ./...`
+- Check the code: `go vet ./...` and `gofmt -l .` (should print nothing)
