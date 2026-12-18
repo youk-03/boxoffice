@@ -16,7 +16,7 @@ type ShowListResponse struct {
 
 func listShowsHandler(getShows usecase.GetShows) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		shows, err := getShows.Execute()
+		shows, err := getShows.Execute(r.Context())
 		if err != nil {
 			log.Printf("list shows failed: %v", err)
 			writeError(w, http.StatusInternalServerError, "internal_error", "Something went wrong")

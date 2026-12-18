@@ -3,13 +3,14 @@
 package usecase
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/youk-03/boxoffice/internal/api/model"
 )
 
 type ShowFinder interface {
-	FindAll() ([]model.Show, error)
+	FindAll(ctx context.Context) ([]model.Show, error)
 }
 
 type GetShows struct {
@@ -20,8 +21,8 @@ func NewGetShows(showFinder ShowFinder) GetShows {
 	return GetShows{showFinder: showFinder}
 }
 
-func (g GetShows) Execute() ([]model.Show, error) {
-	shows, err := g.showFinder.FindAll()
+func (g GetShows) Execute(ctx context.Context) ([]model.Show, error) {
+	shows, err := g.showFinder.FindAll(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find all shows failed: %w", err)
 	}

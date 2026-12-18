@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -20,7 +21,7 @@ type fakeShowFinder struct {
 	err   error
 }
 
-func (f fakeShowFinder) FindAll() ([]model.Show, error) {
+func (f fakeShowFinder) FindAll(ctx context.Context) ([]model.Show, error) {
 	return f.shows, f.err
 }
 
