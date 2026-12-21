@@ -2,8 +2,11 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"log"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/youk-03/boxoffice/internal/api/handler"
@@ -12,7 +15,24 @@ import (
 )
 
 func main() {
-	showRepository := repository.NewMemoryShowRepository()
+	if err := run(); err != nil {
+		log.Fatalf("api stopped: %v", err)
+	}
+}
+
+// run holds the real work, because log.Fatal in main would skip the defers.
+func run() error {
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		return errors.New("DATABASE_URL is not set (see README.md)")
+	}
+	db, err := repository.OpenPostgres(context.Background(), databaseURL)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	showRepository := repository.NewPostgresShowRepository(db)
 	getShows := usecase.NewGetShows(showRepository)
 
 	mux := http.NewServeMux()
@@ -28,7 +48,5 @@ func main() {
 	}
 
 	log.Printf("api listening on %s", server.Addr)
-	if err := server.ListenAndServe(); err != nil {
-		log.Fatalf("api stopped: %v", err)
-	}
+	return server.ListenAndServe()
 }

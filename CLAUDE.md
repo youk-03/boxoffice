@@ -28,6 +28,7 @@ Clean architecture is a main goal of this project: follow it in every service, f
 
 ## Commands
 <!-- add build/test/run commands here as they appear -->
-- Run the api: `go run ./cmd/api` (listens on `:8080`)
-- Run all tests: `go test ./...`
+- Start the database: `docker compose up -d` (reset it and reload `db/init/`: `docker compose down -v` first)
+- Run the api: `go run ./cmd/api` (listens on `:8080`, needs `DATABASE_URL`, see `README.md`)
+- Run all tests: `go test ./...` (database tests are skipped unless `BOXOFFICE_TEST_DATABASE_URL` is set)
 - Check the code: `go vet ./...` and `gofmt -l .` (should print nothing)
