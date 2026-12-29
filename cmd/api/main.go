@@ -34,9 +34,10 @@ func run() error {
 
 	showRepository := repository.NewPostgresShowRepository(db)
 	getShows := usecase.NewGetShows(showRepository)
+	getShow := usecase.NewGetShow(showRepository)
 
 	mux := http.NewServeMux()
-	handler.RegisterRoutes(mux, getShows)
+	handler.RegisterRoutes(mux, getShows, getShow)
 
 	server := &http.Server{
 		Addr:              ":8080",
