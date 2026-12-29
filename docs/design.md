@@ -66,7 +66,7 @@ Rule of thumb: **the hall** describes what physically exists (always there, show
 - **Show:** one event. Name, start time (one timestamp), the hall it takes place in, and N: the maximum places per reservation (set in the seed data until organizers exist).
 - **Performer:** an artist or group (name, type of performance…).
 - **ShowPerformer:** links shows and performers (many-to-many).
-- **ZonePrice:** the price of one zone for one show (show + zone + price).
+- **ZonePrice:** the price of one zone for one show (show + zone + price, in cents).
   Like ShowPerformer, it holds a fact that belongs to the *combination* of two things.
 
 ### The sale
@@ -173,6 +173,31 @@ Drafted by Claude from sections 2–5, reviewed by the user. Request and respons
   - `409 Conflict`: the request is valid but the current state forbids it (place taken, sold out, reservation no longer held)
   - `500 Internal Server Error`: something broke on our side (e.g. database unreachable). The details go to the logs, never to the client
 
+### Response bodies
+Filled in by the step that builds each endpoint.
+
+**`GET /v1/shows`** (step 1): a summary of each show, earliest first.
+```json
+{"shows": [
+  {"id": 1, "name": "Rock Night", "start_time": "2027-03-12T19:30:00Z",
+   "performers": ["Luna", "The Foxes"], "hall": "Olympia"}
+]}
+```
+
+**`GET /v1/shows/{id}`** (step 2): one show, not wrapped. Performers sorted by name; only the zones that have a price for this show, sorted by id. Empty lists are `[]`, never `null`.
+```json
+{
+  "id": 1, "name": "Rock Night", "start_time": "2027-03-12T19:30:00Z",
+  "performers": [{"name": "Luna", "type": "singer"}, {"name": "The Foxes", "type": "band"}],
+  "hall": {"name": "Olympia", "address": "28 boulevard des Capucines, 75009 Paris"},
+  "zones": [
+    {"id": 1, "name": "Orchestra", "type": "seated", "capacity": 20, "price_cents": 6500},
+    {"id": 3, "name": "Pit", "type": "standing", "capacity": 50, "price_cents": 3500}
+  ]
+}
+```
+Errors: `400 invalid_show_id` (the id is not an integer), `404 show_not_found`, `405 method_not_allowed`, `500 internal_error`.
+
 ### Why these choices
 - **Cancel is `POST …/cancel`, not `DELETE`:** the reservation is not deleted, it changes state (it stays in history as `cancelled`).
 - **Payment is a sub-resource of the reservation:** the reservation id in the path is also the idempotency key.
@@ -272,3 +297,10 @@ Re-estimated after step 1, in hours of actual work. Step 1 had no new tools and 
 | Reservations are all-or-nothing (seated and standing) | Customers buying several places usually want all of them (e.g. sitting together), as on big ticket sites; it also fits a single database transaction |
 | Code is organized by layer (`model`, `handler`, `usecase`, `repository`) inside one folder per service (`internal/api/`), not by feature | Same architecture as an earlier project, so it is already familiar, and it separates HTTP, logic and SQL clearly. One folder per service keeps the four programs from mixing |
 | Clean architecture from step 1: handler → use case → interface ← repository, even with a hardcoded list | Practising clean architecture is a main goal of the project; moving to Postgres in step 2 then only needs a new repository and its wiring in `main.go` |
+| Postgres driver: pgx v5 used through `database/sql` (its `stdlib` adapter) | pgx is the maintained, most used Postgres driver; going through `database/sql` keeps the code close to what any Go SQL code looks like, as the roadmap asks. lib/pq is in maintenance mode; sqlx and native pgx were rejected to learn `database/sql` itself |
+| Schema and sample data are plain `.sql` files in `db/init/`, run by the Postgres image on an empty volume | No migration tool to learn before step 4; the data is throwaway, so a reset (`docker compose down -v`) is enough. To revisit when the database must keep its data |
+| `context.Context` is the first parameter from the handler down to the repository | When a client disconnects, its database query stops too, instead of holding a pooled connection |
+| Each use case declares its own small interface (`ShowFinder`, `ShowDetailFinder`), even when one repository implements several | A use case depends only on what it calls, and a test fake only implements that (interface segregation) |
+| The list and the details of a show are separate types (`Show`, `ShowDetails`) | The list is a summary and the details a full view; they grow differently, and a value is never half-filled. Cost: a few fields written twice |
+| Prices are integers in cents (`price_cents`), in one currency (EUR) | Floats cannot represent money exactly; integers are exact and simple in Go and SQL. A currency field can be added if the app ever sells in several |
+| `zone_price` stores the hall and has composite foreign keys to `show (id, hall_id)` and `zone (id, hall_id)` | The database itself rejects a price for a zone of another hall; an `if` in Go would not protect against other writers or bugs |
